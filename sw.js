@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nzrich-v40';
+const CACHE_NAME = 'nzrich-v41';
 const urlsToCache = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const urlsToCache = [
   './patch-alamat-qr.js?v=1',
   './patch-rekod.js?v=1'.
   './patch-edit-rekod.js?v=1'.
+  './patch-login.js?v=1'.
   './logo.jpeg.JPG',
   'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js',
