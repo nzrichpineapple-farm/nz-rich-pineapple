@@ -4,7 +4,8 @@
 // KEMASKINI: Guna senarai (Array) untuk benarkan lebih dari 1 orang akses 'Bos'
 const UID_BOS = [
   'K5l2unI6EEUdlraPMItm0GNiJBi2', // UID Kau (Bos)
-  'uY213u6svVVy36FVQlB2y6vTzGC3'  // UID Staff
+  'uY213u6svVVy36FVQlB2y6vTzGC3', // UID Bos 2
+  'aqFXAPPjpefhZozhhZGBkY6Exja2'  // UID Bos 3 (baru)
 ];
 const SEMBUNYI = ['laporan','rekod','invoice-jualan','invoice-transport','resit','sewa','katalog','notis'];
 let isBoss = false, kewSedia = false, migJalan = false, lastUmum = '', lastKew = '', siapTerap = false;
