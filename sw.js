@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nzrich-v39';
+const CACHE_NAME = 'nzrich-v40';
 const urlsToCache = [
   './',
   './index.html',
