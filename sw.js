@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nzrich-v41';
+const CACHE_NAME = 'nzrich-v42';
 const urlsToCache = [
   './',
   './index.html',
@@ -14,7 +14,7 @@ const urlsToCache = [
   './patch-tanaman.js?v=1',
   './patch-hutang.js?v=2',
   './patch-alamat-qr.js?v=1',
-  './patch-rekod.js?v=1'.
+  './patch-rekod.js?v=2'.
   './patch-edit-rekod.js?v=1'.
   './patch-login.js?v=1'.
   './logo.jpeg.JPG',
