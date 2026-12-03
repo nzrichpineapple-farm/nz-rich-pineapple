@@ -47,7 +47,7 @@
             }
             var u = $('r-unit');
             if (u) {
-                ['pokok', 'benih'].forEach(function (v) {
+                ['pokok', 'benih', 'guni'].forEach(function (v) {
                     if (!hasOption(u, v)) {
                         var o = document.createElement('option');
                         o.value = v;
