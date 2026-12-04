@@ -1,5 +1,5 @@
 // ==========================================================
-// patch-tanaman-baru.js  (v1)
+// patch-tanaman-baru.js  (v2)
 // Tambah tanaman baru dalam SEMUA pilihan tanaman:
 //   Ubi Kayu Putih, Ubi Kayu Kuning, Limau Nipis, Limau Purut
 // Tempat yang dikemas kini:
@@ -8,6 +8,8 @@
 //  - Kalendar Tanaman (guna jadual SOP tanaman serupa)
 //  - Jadual Baja
 // Hanya ditambah jika belum ada, jadi selamat walaupun fail lain sudah tambah.
+// "Ubi Kayu" biasa dibuang dari pilihan (diganti Putih/Kuning). Rekod lama yang
+// sudah tulis "Ubi Kayu" tak berubah dan masih boleh diedit.
 // Nak tambah tanaman lain nanti: tambah satu baris dalam senarai BARU di bawah.
 // Dimuat paling akhir di index.html. Tak ubah kod asal.
 // ==========================================================
@@ -23,7 +25,18 @@
         { n: 'Limau Purut',     ikon: '🍋', kump: /^Limau/,    bulan: '24 Bulan', sop: 'Limau Kasturi' }
     ];
 
+    // Pilihan lama yang dibuang daripada senarai pilihan
+    var BUANG = ['Ubi Kayu'];
+
     function $(id) { return document.getElementById(id); }
+    function buang(sel) {
+        if (!sel) return;
+        BUANG.forEach(function (v) {
+            for (var i = sel.options.length - 1; i >= 0; i--) {
+                if (sel.options[i].value === v) sel.remove(i);
+            }
+        });
+    }
     function ada(sel, val) {
         for (var i = 0; i < sel.options.length; i++) {
             if (sel.options[i].value === val) return true;
@@ -55,6 +68,10 @@
             if (typeof sopTanaman !== 'undefined' && sopTanaman[t.sop] && !sopTanaman[t.n]) {
                 sopTanaman[t.n] = sopTanaman[t.sop];
             }
+        });
+        // Buang "Ubi Kayu" biasa selepas Putih/Kuning ada
+        ['r-tanaman', 'res-jenis-tanaman', 'kal-tanaman', 'bj-tanaman'].forEach(function (id) {
+            buang($(id));
         });
     }
 
