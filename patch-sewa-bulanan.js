@@ -1,5 +1,5 @@
 // ==========================================================
-// patch-sewa-bulanan.js  (v1)
+// patch-sewa-bulanan.js  (v2)
 // Halaman Sewa Tapak:
 //  1. "Jana Rekod Sewa Bulanan": isi nama, bulan mula, bulan akhir, sewa sebulan
 //     dan "dibayar sehingga bulan"  -> semua rekod bulanan dijana sekali gus
@@ -7,7 +7,8 @@
 //  2. Butang "✏️ Edit" pada setiap rekod (ubah nama, tarikh, jumlah, status, nota)
 //  3. Butang "✅ Dah Bayar" pada rekod belum bayar (satu tap)
 //  4. Butang "📋 Penyata" : penyata penuh penyewa (bulan dibayar + belum bayar)
-//     untuk dikongsi melalui WhatsApp / aplikasi lain / salin
+//     dalam bentuk dokumen seperti Resit (kepala surat, jadual, jumlah) dan boleh
+//     dikongsi sebagai PDF. Butang "Versi Teks" masih ada untuk WhatsApp/salin.
 // Dimuat paling akhir di index.html. Tak ubah kod asal.
 // ==========================================================
 (function () {
@@ -188,6 +189,245 @@
         });
     }
 
+    // ---------- Penyata gaya Resit (pratonton + PDF) ----------
+    var SING = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+    function tarikhSing(s) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+        return m ? (+m[3]) + ' ' + SING[+m[2] - 1] + ' ' + m[1] : String(s || '-');
+    }
+    function tarikhHariIni() {
+        var d = new Date();
+        return d.getDate() + ' ' + BULAN[d.getMonth()] + ' ' + d.getFullYear();
+    }
+
+    // Data penyata satu penyewa (semua rekod nama yang sama, ikut tarikh)
+    function dataPenyata(rec) {
+        var k = kunci(rec.nama);
+        var rows = senarai().filter(function (x) { return kunci(x.nama) === k; })
+            .sort(function (a, b) { return String(a.mula) < String(b.mula) ? -1 : 1; });
+        if (!rows.length) return null;
+        var d = { nama: rec.nama, tel: '', rows: rows, tot: 0, byr: 0, nbyr: 0, tun: 0, ntun: 0, pertamaTun: null, akhirByr: null };
+        rows.forEach(function (x) {
+            var h = parseFloat(x.harga) || 0;
+            if (x.tel && !d.tel) d.tel = x.tel;
+            d.tot += h;
+            if (belum(x)) { d.tun += h; d.ntun++; if (!d.pertamaTun) d.pertamaTun = x; }
+            else { d.byr += h; d.nbyr++; d.akhirByr = x; }
+        });
+        return d;
+    }
+
+    // Kepala surat: salin terus dari resit supaya sama (logo, no. SSM, alamat, telefon)
+    function headerSurat() {
+        var asal = document.querySelector('#preview-resit .inv-header');
+        if (asal) {
+            var k = asal.cloneNode(true);
+            k.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); });
+            return k.outerHTML;
+        }
+        return '<div class="inv-header"><div class="inv-header-left"><div><h2>NZ RICH<br>PINEAPPLE</h2>' +
+            '<p class="ssm-text">201903344176 (003056084-W)</p></div></div>' +
+            '<div class="inv-header-right"><strong>Ladang Nenas Yankee</strong></div></div>';
+    }
+
+    function htmlPenyata(d) {
+        var baris = d.rows.map(function (x, i) {
+            var b = belum(x);
+            return '<tr><td>' + (i + 1) + '</td>' +
+                '<td><b>' + esc(labelBulan(x.mula)) + '</b></td>' +
+                '<td style="font-size:12px;">' + esc(tarikhSing(x.mula)) + ' – ' + esc(tarikhSing(x.tamat)) + '</td>' +
+                '<td style="text-align:right;">' + esc((parseFloat(x.harga) || 0).toFixed(2)) + '</td>' +
+                '<td style="text-align:center; font-weight:bold; color:' + (b ? '#d32f2f' : '#2e7d32') + ';">' + (b ? 'BELUM BAYAR' : 'DIBAYAR') + '</td></tr>';
+        }).join('');
+        var tempoh = labelBulan(d.rows[0].mula) + ' – ' + labelBulan(d.rows[d.rows.length - 1].mula);
+
+        return headerSurat() +
+            '<div class="inv-title">PENYATA SEWA TAPAK</div>' +
+            '<div class="inv-details">' +
+                '<div class="inv-details-left"><h4>PENYEWA:</h4><p><strong>' + esc(d.nama) + '</strong></p>' +
+                    (d.tel ? '<p>Tel: ' + esc(d.tel) + '</p>' : '') + '</div>' +
+                '<div class="inv-details-right"><h4>MAKLUMAT PENYATA:</h4>' +
+                    '<p>Tarikh: <strong>' + esc(tarikhHariIni()) + '</strong></p>' +
+                    '<p>Tempoh: <strong>' + esc(tempoh) + '</strong></p></div>' +
+            '</div>' +
+            '<table class="inv-table"><thead><tr>' +
+                '<th style="width:9%;">BIL</th><th>BULAN</th><th>TEMPOH</th>' +
+                '<th style="text-align:right;">JUMLAH (RM)</th><th style="text-align:center;">STATUS</th>' +
+            '</tr></thead><tbody>' + baris + '</tbody></table>' +
+            '<div class="inv-totals">' +
+                '<p>Jumlah Sewa: <strong>' + rm(d.tot) + '</strong></p>' +
+                '<p>Telah Dibayar: <strong>' + rm(d.byr) + '</strong> (' + d.nbyr + ' bulan)</p>' +
+                '<p class="inv-grand-total" style="color:' + (d.ntun ? '#d32f2f' : '#2e7d32') + ';">BAKI BELUM BAYAR: ' + rm(d.tun) + ' (' + d.ntun + ' bulan)</p>' +
+            '</div>' +
+            (d.ntun
+                ? '<p style="font-size:12px; margin-top:6px;">Tunggakan bermula: <b>' + esc(labelBulan(d.pertamaTun.mula)) + '</b>' +
+                  (d.akhirByr ? ' | Bayaran terakhir direkod: <b>' + esc(labelBulan(d.akhirByr.mula)) + '</b>' : '') + '</p>'
+                : '<div style="text-align:right; margin-top:10px;"><div class="stamp-paid">LUNAS / PAID</div></div>') +
+            '<div class="inv-footer">' +
+                '<p>' + (d.ntun
+                    ? 'Mohon jelaskan tunggakan secepat mungkin. Jika ada perbezaan rekod, sila maklumkan kepada kami. Terima kasih.'
+                    : 'Semua sewa telah dijelaskan. Terima kasih.') + '</p>' +
+                '<div class="inv-signature">NZ Rich Pineapple</div>' +
+            '</div>';
+    }
+    window.sewaPenyataHtml = function (rec) { var d = dataPenyata(rec); return d ? htmlPenyata(d) : ''; };
+
+    // ----- PDF (html2canvas + jsPDF, sama cara dengan PDF resit) -----
+    function muatSkrip(src) {
+        return new Promise(function (ok, gagal) {
+            var sc = document.createElement('script');
+            sc.src = src;
+            sc.onload = ok;
+            sc.onerror = function () { gagal(new Error('Gagal muat ' + src)); };
+            document.head.appendChild(sc);
+        });
+    }
+    function sediakanLib() {
+        var p = Promise.resolve();
+        if (!window.html2canvas) p = p.then(function () { return muatSkrip('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'); });
+        if (!(window.jspdf && window.jspdf.jsPDF)) p = p.then(function () { return muatSkrip('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); });
+        return p;
+    }
+    // Ambil gambar latar bunga/daun daripada gaya resit, tukar kepada PNG supaya muncul dalam PDF
+    function urlLatar(el) {
+        var bg = getComputedStyle(el).backgroundImage || '';
+        var out = [], re = /url\("([^"]+)"\)/g, m;
+        while ((m = re.exec(bg))) out.push(m[1]);
+        return out;
+    }
+    function urlKePng(u, w, h) {
+        return new Promise(function (ok) {
+            var img = new Image();
+            img.onload = function () {
+                try {
+                    var c = document.createElement('canvas');
+                    c.width = w * 2; c.height = h * 2;
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    ok(c.toDataURL('image/png'));
+                } catch (e) { ok(null); }
+            };
+            img.onerror = function () { ok(null); };
+            img.src = u;
+        });
+    }
+
+    function janaPdfSewa(el, nama) {
+        var klon = el.cloneNode(true);
+        klon.removeAttribute('id');
+        klon.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); });
+        klon.style.cssText = 'position:absolute;left:-10000px;top:0;width:794px;max-width:none;margin:0;border:none;border-radius:0;box-sizing:border-box;padding:30px;font-size:14px;display:flow-root';
+        klon.querySelectorAll('a').forEach(function (a) { a.style.color = 'inherit'; a.style.textDecoration = 'none'; });
+        klon.querySelectorAll('img').forEach(function (i) { i.setAttribute('crossorigin', 'anonymous'); });
+
+        var urls = urlLatar(el), saiz = [[400, 22], [220, 200], [220, 200]];
+        return sediakanLib().then(function () {
+            return Promise.all([0, 1, 2].map(function (i) {
+                return urls[i] ? urlKePng(urls[i], saiz[i][0], saiz[i][1]) : Promise.resolve(null);
+            }));
+        }).then(function (png) {
+            if (png[0] && png[1] && png[2]) {
+                klon.style.setProperty('background-color', '#ffffff', 'important');
+                klon.style.setProperty('background-image', 'url(' + png[0] + '),url(' + png[1] + '),url(' + png[2] + ')', 'important');
+                klon.style.setProperty('background-repeat', 'repeat-x,no-repeat,no-repeat', 'important');
+                klon.style.setProperty('background-position', '0 0,left bottom,right bottom', 'important');
+                klon.style.setProperty('background-size', '400px 22px,200px auto,200px auto', 'important');
+            } else {
+                klon.style.setProperty('background-image', 'none', 'important');
+            }
+            document.body.appendChild(klon);
+            return window.html2canvas(klon, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: 794 })
+                .then(function (c) { klon.remove(); return c; }, function (e) { klon.remove(); throw e; });
+        }).then(function (canvas) {
+            var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+            var lebar = 190, tinggi = 277;
+            var skala = lebar / canvas.width;               // mm bagi setiap piksel
+            var jumlahMm = canvas.height * skala;
+            if (jumlahMm <= tinggi) {
+                pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 10, 10, lebar, jumlahMm);
+            } else {                                         // penyata panjang: sambung ke muka surat seterusnya
+                var pxHalaman = Math.floor(tinggi / skala), y = 0, hal = 0;
+                while (y < canvas.height) {
+                    var h = Math.min(pxHalaman, canvas.height - y);
+                    var c2 = document.createElement('canvas');
+                    c2.width = canvas.width; c2.height = h;
+                    var ctx = c2.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, c2.width, h);
+                    ctx.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+                    if (hal > 0) pdf.addPage();
+                    pdf.addImage(c2.toDataURL('image/jpeg', 0.95), 'JPEG', 10, 10, lebar, h * skala);
+                    y += h; hal++;
+                }
+            }
+            var fn = ('NZ Rich Pineapple - Penyata Sewa - ' + nama).replace(/[\\/:*?"<>|]/g, '-') + '.pdf';
+            return new File([pdf.output('blob')], fn, { type: 'application/pdf' });
+        });
+    }
+
+    function panelPdf(file) {
+        var url = URL.createObjectURL(file);
+        panel('sewa-pdf-panel',
+            '<div style="text-align:center;">' +
+            '<div style="font-weight:700;color:#2e7d32;font-size:16px">✅ PDF Sedia</div>' +
+            '<div style="font-size:12px;color:#666;margin:6px 0 14px;word-break:break-word">' + esc(file.name) + '</div>' +
+            '<button id="spdf-kongsi" class="btn btn-green" style="width:100%;margin-bottom:10px">📤 Kongsi / Simpan PDF</button>' +
+            '<button id="spdf-buka" class="btn btn-blue" style="width:100%;margin-bottom:10px">👁️ Buka PDF</button>' +
+            '<button id="spdf-tutup" class="btn btn-yellow" style="width:100%">Tutup</button></div>');
+        $('sewa-pdf-panel').style.zIndex = '20001';
+        $('spdf-tutup').addEventListener('click', function () {
+            tutup('sewa-pdf-panel');
+            setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        });
+        $('spdf-buka').addEventListener('click', function () { window.open(url, '_blank'); });
+        $('spdf-kongsi').addEventListener('click', function () {
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                navigator.share({ files: [file], title: file.name }).catch(function (e) {
+                    if (e && e.name !== 'AbortError') window.open(url, '_blank');
+                });
+            } else {
+                window.open(url, '_blank');
+            }
+        });
+    }
+
+    var sedangPdf = false;
+    function bukaPenyataDok(rec) {
+        var d = dataPenyata(rec);
+        if (!d) return toast('Tiada rekod untuk ' + rec.nama + '.', 'error');
+        tutup('sewa-dok-overlay');
+
+        var ov = document.createElement('div');
+        ov.id = 'sewa-dok-overlay';
+        ov.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:#f4f8f4;z-index:20000;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(12px + env(safe-area-inset-top, 0px)) 12px calc(24px + env(safe-area-inset-bottom, 0px));';
+        ov.innerHTML =
+            '<style>#sewa-dok-overlay a{color:inherit;text-decoration:none;}</style>' +
+            '<div style="max-width:560px;margin:0 auto;">' +
+                '<div class="btn-group" style="margin-bottom:10px;">' +
+                    '<button class="btn btn-green" id="sd-pdf">📤 Kongsi / Simpan PDF</button>' +
+                    '<button class="btn btn-blue" id="sd-teks">💬 Versi Teks</button></div>' +
+                '<div class="btn-group" style="margin-top:0; margin-bottom:12px;">' +
+                    '<button class="btn btn-yellow" id="sd-tutup">✖ Tutup</button></div>' +
+                '<div class="card" style="padding:12px;">' +
+                    '<div class="invoice-preview" id="sd-dok" style="display:flow-root; margin-top:0;">' + htmlPenyata(d) + '</div>' +
+                '</div>' +
+            '</div>';
+        document.body.appendChild(ov);
+
+        $('sd-tutup').addEventListener('click', function () { tutup('sewa-dok-overlay'); });
+        $('sd-teks').addEventListener('click', function () { bukaPenyata(rec); });
+        $('sd-pdf').addEventListener('click', function () {
+            if (sedangPdf) return;
+            sedangPdf = true;
+            toast('Menyediakan PDF...');
+            janaPdfSewa($('sd-dok'), d.nama).then(function (file) {
+                panelPdf(file);
+            }).catch(function (e) {
+                console.error(e);
+                toast('Ralat PDF: ' + (e && e.message ? e.message : e), 'error');
+            }).then(function () { sedangPdf = false; });
+        });
+    }
+
     // ---------- Edit rekod ----------
     function bukaEdit(rec) {
         var s16 = 'font-size:16px;';
@@ -266,7 +506,7 @@
                         toast('Sewa ditanda selesai.');
                     }));
                 }
-                box.appendChild(butang('📋 Penyata', '#1976d2', function () { bukaPenyata(r); }));
+                box.appendChild(butang('📋 Penyata', '#1976d2', function () { bukaPenyataDok(r); }));
             })(rec);
             del.parentNode.insertBefore(box, del);
         }
