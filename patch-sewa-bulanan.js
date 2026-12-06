@@ -1,11 +1,13 @@
 // ==========================================================
-// patch-sewa-bulanan.js  (v2)
+// patch-sewa-bulanan.js  (v3)
 // Halaman Sewa Tapak:
 //  1. "Jana Rekod Sewa Bulanan": isi nama, bulan mula, bulan akhir, sewa sebulan
 //     dan "dibayar sehingga bulan"  -> semua rekod bulanan dijana sekali gus
 //     (bulan yang sudah dibayar = Selesai, selepas itu = Belum Bayar)
 //  2. Butang "✏️ Edit" pada setiap rekod (ubah nama, tarikh, jumlah, status, nota)
 //  3. Butang "✅ Dah Bayar" pada rekod belum bayar (satu tap)
+//     Rekod berbilang bulan (cth 1 Okt - 31 Dis, RM750) dikembangkan sebagai 3 bulan
+//     dalam penyata, dan ada butang "🔀 Pecah Ikut Bulan" untuk jadikan rekod bulanan sebenar
 //  4. Butang "📋 Penyata" : penyata penuh penyewa (bulan dibayar + belum bayar)
 //     dalam bentuk dokumen seperti Resit (kepala surat, jadual, jumlah) dan boleh
 //     dikongsi sebagai PDF. Butang "Versi Teks" masih ada untuk WhatsApp/salin.
@@ -53,6 +55,36 @@
         return out;
     }
 
+    // Senarai bulan ('YYYY-MM') yang dilindungi satu rekod.
+    // Tarikh tamat pada hari ke-1 dianggap eksklusif (1 Okt - 1 Nov = Oktober sahaja);
+    // selain itu bulan tamat termasuk (1 Okt - 31 Dis = Oktober hingga Disember).
+    function bulanRekod(x) {
+        var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(x.mula || ''));
+        var b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(x.tamat || ''));
+        if (!a) return [];
+        var ym0 = a[1] + '-' + a[2];
+        if (!b) return [ym0];
+        var akhir = new Date(+b[1], +b[2] - 1, +b[3]);
+        if (+b[3] === 1) akhir = new Date(+b[1], +b[2] - 1, 0); // hari terakhir bulan sebelumnya
+        var ymAkhir = akhir.getFullYear() + '-' + ('0' + (akhir.getMonth() + 1)).slice(-2);
+        if (ymAkhir < ym0) return [ym0];
+        return senaraiBulan(ym0, ymAkhir);
+    }
+    // Pecahkan satu rekod berbilang bulan kepada bahagian bulanan (jumlah dibahagi sama rata)
+    function pecahRekod(x) {
+        var bulan = bulanRekod(x);
+        if (bulan.length < 2) return [x];
+        var jumlah = parseFloat(x.harga) || 0;
+        var per = Math.round(jumlah / bulan.length * 100) / 100;
+        var baki = jumlah;
+        return bulan.map(function (ym, i) {
+            var h = (i === bulan.length - 1) ? Math.round(baki * 100) / 100 : per;
+            baki -= per;
+            return { id: x.id, nama: x.nama, tel: x.tel, mula: ym + '-01', tamat: bulanDepan(ym),
+                     harga: String(h), status: x.status, nota: x.nota };
+        });
+    }
+
     // Bina rekod bulanan (tanpa simpan). Pulangkan {baru, langkau} atau {ralat}
     function binaRekod(p) {
         if (!p.nama) return { ralat: 'Sila isi nama penyewa.' };
@@ -62,7 +94,9 @@
         if (h <= 0) return { ralat: 'Sila isi sewa sebulan.' };
 
         var ada = {};
-        senarai().forEach(function (x) { if (kunci(x.nama) === kunci(p.nama)) ada[x.mula] = 1; });
+        senarai().forEach(function (x) {
+            if (kunci(x.nama) === kunci(p.nama)) bulanRekod(x).forEach(function (ym) { ada[ym + '-01'] = 1; });
+        });
 
         var baru = [], langkau = 0, t0 = Date.now();
         senaraiBulan(p.dari, p.hingga).forEach(function (ym, i) {
@@ -85,28 +119,20 @@
 
     // ---------- Penyata penyewa ----------
     function binaPenyata(rec) {
-        var k = kunci(rec.nama);
-        var s = senarai().filter(function (x) { return kunci(x.nama) === k; })
-            .sort(function (a, b) { return String(a.mula) < String(b.mula) ? -1 : 1; });
-        if (!s.length) return '';
-
-        var tot = 0, byr = 0, nbyr = 0, tun = 0, ntun = 0, baris = [], pertamaTun = null, akhirByr = null;
-        s.forEach(function (x) {
-            var h = parseFloat(x.harga) || 0;
-            tot += h;
-            if (belum(x)) { tun += h; ntun++; if (!pertamaTun) pertamaTun = x; }
-            else { byr += h; nbyr++; akhirByr = x; }
-            baris.push((belum(x) ? '❌ ' : '✅ ') + labelBulan(x.mula) + ' – ' + rm(h) + (belum(x) ? ' (BELUM BAYAR)' : ' (dibayar)'));
+        var d = dataPenyata(rec);
+        if (!d) return '';
+        var baris = d.rows.map(function (x) {
+            var b = belum(x);
+            return (b ? '❌ ' : '✅ ') + labelBulan(x.mula) + ' – ' + rm(x.harga) + (b ? ' (BELUM BAYAR)' : ' (dibayar)');
         });
-
         var t = '*PENYATA SEWA TAPAK*\nNZ Rich Pineapple\n\nPenyewa: *' + rec.nama + '*\n\n' +
             baris.join('\n') + '\n\n' +
-            'Jumlah sewa: ' + rm(tot) + '\n' +
-            'Telah dibayar: ' + rm(byr) + ' (' + nbyr + ' bulan)\n' +
-            '*Belum bayar: ' + rm(tun) + ' (' + ntun + ' bulan)*\n';
-        if (akhirByr) t += '\nBayaran terakhir direkod: ' + labelBulan(akhirByr.mula);
-        if (pertamaTun) t += '\nTunggakan bermula: ' + labelBulan(pertamaTun.mula);
-        t += ntun
+            'Jumlah sewa: ' + rm(d.tot) + '\n' +
+            'Telah dibayar: ' + rm(d.byr) + ' (' + d.nbyr + ' bulan)\n' +
+            '*Belum bayar: ' + rm(d.tun) + ' (' + d.ntun + ' bulan)*\n';
+        if (d.akhirByr) t += '\nBayaran terakhir direkod: ' + labelBulan(d.akhirByr.mula);
+        if (d.pertamaTun) t += '\nTunggakan bermula: ' + labelBulan(d.pertamaTun.mula);
+        t += d.ntun
             ? '\n\nMohon jelaskan tunggakan secepat mungkin. Jika ada perbezaan rekod, sila maklumkan kepada kami. Terima kasih.'
             : '\n\nSemua sewa telah dijelaskan. Terima kasih.';
         return t;
@@ -203,8 +229,9 @@
     // Data penyata satu penyewa (semua rekod nama yang sama, ikut tarikh)
     function dataPenyata(rec) {
         var k = kunci(rec.nama);
-        var rows = senarai().filter(function (x) { return kunci(x.nama) === k; })
-            .sort(function (a, b) { return String(a.mula) < String(b.mula) ? -1 : 1; });
+        var rows = [];
+        senarai().forEach(function (x) { if (kunci(x.nama) === k) rows = rows.concat(pecahRekod(x)); });
+        rows.sort(function (a, b) { return String(a.mula) < String(b.mula) ? -1 : 1; });
         if (!rows.length) return null;
         var d = { nama: rec.nama, tel: '', rows: rows, tot: 0, byr: 0, nbyr: 0, tun: 0, ntun: 0, pertamaTun: null, akhirByr: null };
         rows.forEach(function (x) {
@@ -466,6 +493,33 @@
         });
     }
 
+    // Tukar satu rekod berbilang bulan kepada rekod bulanan sebenar
+    function pecahKeBulan(r) {
+        var bulan = bulanRekod(r);
+        if (bulan.length < 2) return;
+        var lain = {};
+        senarai().forEach(function (x) {
+            if (x !== r && kunci(x.nama) === kunci(r.nama)) bulanRekod(x).forEach(function (ym) { lain[ym] = 1; });
+        });
+        var bertindih = bulan.filter(function (ym) { return lain[ym]; });
+        if (bertindih.length) {
+            return toast('Tak boleh pecah: ' + bertindih.map(function (ym) { return labelBulan(ym + '-01'); }).join(', ') + ' sudah ada rekod lain.', 'error');
+        }
+        var bahagian = pecahRekod(r);
+        var msg = 'Pecahkan rekod ' + r.nama + ' kepada ' + bahagian.length + ' rekod bulanan?\n\n' +
+            bahagian.map(function (x) { return labelBulan(x.mula) + ': ' + rm(x.harga); }).join('\n') +
+            '\n\nStatus semua kekal ' + (belum(r) ? 'Belum Bayar' : 'Selesai') +
+            '. Selepas itu awak boleh tanda bulan yang sudah dibayar satu demi satu.';
+        if (!confirm(msg)) return;
+        var idx = senarai().indexOf(r);
+        if (idx < 0) return;
+        var t0 = Date.now();
+        bahagian.forEach(function (x, i) { x.id = String(t0 + i); });
+        Array.prototype.splice.apply(senarai(), [idx, 1].concat(bahagian));
+        simpan();
+        toast('Rekod dipecahkan kepada ' + bahagian.length + ' bulan.');
+    }
+
     // ---------- Butang pada setiap rekod ----------
     function gaya(bg, warna) {
         return 'background:' + bg + ';color:' + (warna || '#fff') + ';border:none;border-radius:6px;padding:7px 12px;font-size:12px;font-weight:bold;cursor:pointer;font-family:inherit;';
@@ -498,6 +552,9 @@
             box.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;';
             (function (r) {
                 box.appendChild(butang('✏️ Edit', '#f57c00', function () { bukaEdit(r); }));
+                if (bulanRekod(r).length > 1) {
+                    box.appendChild(butang('🔀 Pecah Ikut Bulan', '#7b1fa2', function () { pecahKeBulan(r); }));
+                }
                 if (belum(r)) {
                     box.appendChild(butang('✅ Dah Bayar', '#388e3c', function () {
                         if (!confirm('Tandakan sewa ' + labelBulan(r.mula) + ' oleh ' + r.nama + ' sebagai SELESAI?')) return;
