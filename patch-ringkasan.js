@@ -1,5 +1,5 @@
 // ==========================================================
-// patch-ringkasan.js  (v1)
+// patch-ringkasan.js  (v3)
 // Halaman Utama > Ringkasan Utama: ketik mana-mana kotak (Baki Kebun / Cash,
 // Baki Online / QR, Baki Shopee, Hutang Pelanggan, Hutang Kita, Jumlah IN,
 // Jumlah OUT, Jumlah Jualan, Kos Modal) untuk lihat SENARAI TRANSAKSI yang
@@ -45,6 +45,13 @@
 
     // ---------- Medan "Jenis Pembayaran" (dikesan, tanpa perlu nampak patch-bayaran.js) ----------
     function payInfo() {
+        // Medan sebenar daripada patch-bayaran.js: pilihan #r-bayar, disimpan sebagai r.jenisBayar
+        var sb = $('r-bayar');
+        if (sb && sb.tagName === 'SELECT') {
+            var o2 = [];
+            for (var q = 0; q < sb.options.length; q++) o2.push({ v: sb.options[q].value, t: sb.options[q].textContent });
+            if (o2.length) return { key: 'jenisBayar', opts: o2 };
+        }
         var labels = document.querySelectorAll('#page-rekod label');
         var sel = null;
         for (var i = 0; i < labels.length; i++) {
@@ -71,12 +78,11 @@
     // ---------- Pengelasan transaksi ----------
     // Shopee = Baki Shopee sahaja. Selain itu: Cash = Baki Kebun, QR / Online Transfer = Baki Online.
     function ember(r, pay) {
-        var sal = String(r.saluran || 'Kebun');
-        if (sal === 'Shopee') return 'shopee';
-        var p = (pay && r[pay.key]) ? String(r[pay.key]).toLowerCase() : '';
-        if (p.indexOf('cash') > -1 || p.indexOf('tunai') > -1) return 'kebun';
-        if (p.indexOf('qr') > -1 || p.indexOf('online') > -1 || p.indexOf('transfer') > -1) return 'online';
-        return sal === 'Kebun' ? 'kebun' : 'online';
+        if (String(r.saluran || 'Kebun') === 'Shopee') return 'shopee';
+        var p = (pay && r[pay.key]) ? String(r[pay.key]) : '';
+        if (p === 'QR' || p === 'Online Transfer') return 'online';
+        if (p === 'Cash') return 'kebun';
+        return r.saluran === 'Live' ? 'online' : 'kebun'; // rekod lama tanpa jenis bayaran
     }
     function padan(kunci, r, pay) {
         switch (kunci) {
@@ -129,16 +135,29 @@
         return h + '</select>';
     }
 
+    // Peraturan kotak (daripada patch-hutang.js): transaksi berstatus "Hutang" TIDAK dikira dalam
+    // Baki Kebun / Online / Shopee, Jumlah IN dan Jumlah OUT. Jumlah Jualan dan Kos Modal
+    // mengira semuanya. Kotak Hutang Pelanggan / Hutang Kita pula khusus untuk transaksi hutang.
+    function abaikanHutang(def) {
+        return def.baki || def.kunci === 'in' || def.kunci === 'out';
+    }
+    function hitung(def, rows) {
+        var tin = 0, tout = 0, abaikan = 0, ex = abaikanHutang(def);
+        rows.forEach(function (x) {
+            var r = x.r, masuk = r.jenis === 'IN';
+            x.abaikan = ex && r.status === 'Hutang';
+            if (x.abaikan) { abaikan += toRM(r); return; }
+            if (masuk) tin += toRM(r); else tout += toRM(r);
+        });
+        return { tin: tin, tout: tout, jumlah: def.baki ? (tin - tout) : (tin + tout), abaikanJumlah: abaikan };
+    }
+    window.ringkasanUji.hitung = hitung;
+
     function renderList() {
         if (!aktif || !$('rk-senarai')) return;
         var def = aktif.def, pay = payInfo(), list = rekodList();
-        var rows = [], tin = 0, tout = 0;
-        list.forEach(function (r, i) {
-            if (padan(def.kunci, r, pay)) {
-                rows.push({ r: r, i: i });
-                if (r.jenis === 'IN') tin += toRM(r); else tout += toRM(r);
-            }
-        });
+        var rows = [];
+        list.forEach(function (r, i) { if (padan(def.kunci, r, pay)) rows.push({ r: r, i: i }); });
         rows.sort(function (a, b) {
             var d = tarikhKunci(b.r.tarikh) - tarikhKunci(a.r.tarikh);
             return d !== 0 ? d : b.i - a.i;
@@ -149,13 +168,18 @@
         rows.forEach(function (x) { nampak[x.i] = 1; });
         Object.keys(aktif.pilih).forEach(function (k) { if (!nampak[k]) delete aktif.pilih[k]; });
 
-        var jumlah = def.baki ? (tin - tout) : (tin + tout);
         var kotak = nilaiKotak(def);
+        var hasil = hitung(def, rows);
+        var padanKotak = !isNaN(kotak) && Math.abs(hasil.jumlah - kotak) < 0.005;
+        var tin = hasil.tin, tout = hasil.tout, jumlah = hasil.jumlah;
         var semak = '';
         if (!isNaN(kotak)) {
-            semak = Math.abs(kotak - jumlah) < 0.005
+            semak = padanKotak
                 ? '<span style="color:#2e7d32;">✅ Sama dengan nombor pada kotak (' + rm(kotak) + ')</span>'
-                : '<span style="color:#d32f2f;">⚠️ Kotak papar ' + rm(kotak) + ' tetapi senarai ini ' + rm(jumlah) + '. Pengiraan kotak berbeza sedikit; hantar patch-bayaran.js dan patch-hutang.js kepada Claude untuk dipadankan.</span>';
+                : '<span style="color:#d32f2f;">⚠️ Kotak papar ' + rm(kotak) + ' tetapi senarai ini ' + rm(jumlah) + '. Tangkap skrin ini dan hantar kepada Claude untuk dipadankan.</span>';
+        }
+        if (hasil.abaikanJumlah > 0) {
+            semak += '<br><span style="color:#666;">ℹ️ Transaksi berhutang (belum dibayar) bernilai ' + rm(hasil.abaikanJumlah) + ' tidak dikira dalam kotak ini. Ia ditanda kelabu di bawah.</span>';
         }
 
         $('rk-tajuk').textContent = def.tajuk;
@@ -179,8 +203,8 @@
             var r = x.r, masuk = r.jenis === 'IN';
             var label = r.nota || (r.kategori === 'Tanaman' ? r.tanaman : r.kategori) || '-';
             var butir = [r.tarikh, r.kategori].concat(r.tanaman && r.tanaman !== 'N/A' ? [r.tanaman] : [])
-                .concat([r.saluran || 'Kebun'], r.status === 'Hutang' ? ['HUTANG'] : []).join(' · ');
-            h += '<div class="list-item" style="border-left-color:' + (masuk ? '#1976d2' : '#d32f2f') + '; padding:10px; margin-bottom:8px;">' +
+                .concat([r.saluran || 'Kebun'], r.status === 'Hutang' ? [x.abaikan ? 'HUTANG (tak dikira dalam kotak)' : 'HUTANG'] : []).join(' · ');
+            h += '<div class="list-item" style="border-left-color:' + (masuk ? '#1976d2' : '#d32f2f') + '; padding:10px; margin-bottom:8px;' + (x.abaikan ? ' opacity:.6;' : '') + '">' +
                 '<div style="display:flex; gap:8px; align-items:flex-start;">' +
                   (pay ? '<input type="checkbox" data-sel="' + x.i + '" style="width:20px;height:20px;margin-top:2px;flex:none;"' + (aktif.pilih[x.i] ? ' checked' : '') + '>' : '') +
                   '<div style="flex:1; min-width:0;">' +
@@ -191,6 +215,7 @@
                     '<div style="display:flex; gap:8px; margin-top:8px; align-items:center;">' +
                       (pay ? selectBayar(pay, r[pay.key] || '', 'data-pay="' + x.i + '"') : '') +
                       '<button type="button" data-edit="' + x.i + '" style="background:#f57c00;color:#fff;border:none;border-radius:6px;padding:9px 12px;font-size:13px;font-weight:bold;cursor:pointer;font-family:inherit;flex:none;">✏️ Edit</button>' +
+                      (r.status === 'Hutang' ? '<button type="button" data-lunas="' + x.i + '" style="background:#2e7d32;color:#fff;border:none;border-radius:6px;padding:9px 12px;font-size:13px;font-weight:bold;cursor:pointer;font-family:inherit;flex:none;">✅ Lunas</button>' : '') +
                     '</div>' +
                   '</div>' +
                 '</div></div>';
@@ -277,6 +302,13 @@
                     simpanDanSegar();
                 }
             }
+        });
+        // Butang Lunas (guna fungsi tandaLunas daripada patch-hutang.js)
+        $('rk-senarai').addEventListener('click', function (e) {
+            var l = e.target.closest('button[data-lunas]');
+            if (!l) return;
+            if (typeof window.tandaLunas === 'function') window.tandaLunas(parseInt(l.getAttribute('data-lunas'), 10));
+            else toast('Butang Lunas belum dipasang (patch-hutang.js).', 'error');
         });
         // Butang Edit
         $('rk-senarai').addEventListener('click', function (e) {
