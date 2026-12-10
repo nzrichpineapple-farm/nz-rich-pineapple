@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nzrich-v50';
+const CACHE_NAME = 'nzrich-v51';
 const urlsToCache = [
   './',
   './index.html',
@@ -21,7 +21,7 @@ const urlsToCache = [
   './patch-tanaman-baru.js?v=2'.
   './patch-sewa-kongsi.js?v=1'.
   './patch-sewa-bulanan.js?v=3'.
-  './patch-ringkasan.js?v=1'.
+  './patch-ringkasan.js?v=3'.
   './logo.jpeg.JPG',
   'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js',
