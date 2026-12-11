@@ -15,7 +15,7 @@
       if (lama) lama.replaceWith(new Option('Ubi Kayu Putih', 'Ubi Kayu Putih'), new Option('Ubi Kayu Kuning', 'Ubi Kayu Kuning'));
 
       ['Ubi Kayu Putih', 'Ubi Kayu Kuning', 'Kangkung', 'Bayam Hijau', 'Bayam Merah',
-       'Daun Pandan', 'Tenggek Burung', 'Ulam Pegaga'].forEach(n => tambah(tan, n));
+       'Daun Pandan', 'Tenggek Burung', 'Ulam Pegaga', 'Bendi'].forEach(n => tambah(tan, n));
     }
 
     // ---- Unit (Rekod IN/OUT) ----
