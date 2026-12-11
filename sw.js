@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nzrich-v51';
+const CACHE_NAME = 'nzrich-v52';
 const urlsToCache = [
   './',
   './index.html',
@@ -11,14 +11,14 @@ const urlsToCache = [
   './patch-statement.js?v=3',
   './patch-jumlah.js?v=1',
   './patch-bayaran.js?v=1',
-  './patch-tanaman.js?v=1',
+  './patch-tanaman.js?v=2',
   './patch-hutang.js?v=2',
   './patch-alamat-qr.js?v=1',
   './patch-rekod.js?v=2'.
   './patch-edit-rekod.js?v=1'.
   './patch-login.js?v=1'.
   './patch-resit-banyak.js?v=1'.
-  './patch-tanaman-baru.js?v=2'.
+  './patch-tanaman-baru.js?v=3'.
   './patch-sewa-kongsi.js?v=1'.
   './patch-sewa-bulanan.js?v=3'.
   './patch-ringkasan.js?v=3'.
