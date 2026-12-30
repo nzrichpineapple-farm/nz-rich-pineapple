@@ -1,5 +1,5 @@
 // ==========================================================
-// patch-resit-simpan.js  (v2)
+// patch-resit-simpan.js  (v3)
 // 1) Setiap kali tekan "Preview / Simpan" pada Resit, resit disimpan ke cloud.
 // 2) Halaman baru "Senarai Resit" (Bos sahaja): cari, buka, edit, padam (boleh pulih), export CSV.
 //
@@ -206,6 +206,17 @@
             if (i && i.value !== kunciNo) i.value = kunciNo;
         } finally { sedangPaksa = false; }
     }
+    var snapNo = null, snapMasa = 0;
+    function ambilSnap(e) {
+        var b = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!b || !/paparPreviewResit/.test(b.getAttribute('onclick') || '')) return;
+        var inp = $('res-no');
+        var v = inp ? inp.value.trim() : '';
+        if (v) { snapNo = v; snapMasa = Date.now(); }
+    }
+    ['pointerdown', 'touchstart', 'mousedown'].forEach(function (t) {
+        document.addEventListener(t, ambilSnap, { capture: true, passive: true });
+    });
     var pNo = $('p-res-no');
     if (pNo && window.MutationObserver) {
         new MutationObserver(function () { pakaiNo(); })
@@ -223,7 +234,11 @@
     if (typeof previewAsal === 'function') {
         window.paparPreviewResit = function () {
             var inp = $('res-no');
-            kunciNo = (inp && inp.value.trim()) || null;   // ambil nombor yang awak taip SEBELUM patch lain sentuh
+            var sekarang = (inp && inp.value.trim()) || null;
+            // Guna nombor yang AWAK NAMPAK masa jari sentuh butang (snapshot pointerdown),
+            // kerana patch lain mungkin tukar kotak nombor sebaik sahaja butang ditekan.
+            kunciNo = (snapNo && Date.now() - snapMasa < 8000) ? snapNo : sekarang;
+            snapNo = null;
             var r = previewAsal.apply(this, arguments);
             // patch-resit-banyak bina jadual secara async, jadi tunggu ia siap dulu
             return Promise.resolve(r).then(function (v) {
