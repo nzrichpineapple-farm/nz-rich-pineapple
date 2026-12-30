@@ -1,5 +1,5 @@
 // ==========================================================
-// patch-resit-simpan.js  (v1)
+// patch-resit-simpan.js  (v2)
 // 1) Setiap kali tekan "Preview / Simpan" pada Resit, resit disimpan ke cloud.
 // 2) Halaman baru "Senarai Resit" (Bos sahaja): cari, buka, edit, padam (boleh pulih), export CSV.
 //
@@ -193,12 +193,41 @@
         });
     }
 
+    // ---- KUNCI NOMBOR RESIT: nombor yang awak taip MESTI dipakai ----
+    // (ada patch lain yang cuba tukar ke nombor automatik seterusnya)
+    var kunciNo = null, sedangPaksa = false;
+    function pakaiNo() {
+        if (!kunciNo || sedangPaksa) return;
+        sedangPaksa = true;
+        try {
+            var p = $('p-res-no');
+            if (p && p.textContent.trim() !== kunciNo) p.textContent = kunciNo;
+            var i = $('res-no');
+            if (i && i.value !== kunciNo) i.value = kunciNo;
+        } finally { sedangPaksa = false; }
+    }
+    var pNo = $('p-res-no');
+    if (pNo && window.MutationObserver) {
+        new MutationObserver(function () { pakaiNo(); })
+            .observe(pNo, { childList: true, characterData: true, subtree: true });
+    }
+    var tutupAsal = window.tutupPreview;
+    if (typeof tutupAsal === 'function') {
+        window.tutupPreview = function (jenis) {
+            if (jenis === 'resit') kunciNo = null;   // "Edit Balik" = buka kunci
+            return tutupAsal.apply(this, arguments);
+        };
+    }
+
     var previewAsal = window.paparPreviewResit;
     if (typeof previewAsal === 'function') {
         window.paparPreviewResit = function () {
+            var inp = $('res-no');
+            kunciNo = (inp && inp.value.trim()) || null;   // ambil nombor yang awak taip SEBELUM patch lain sentuh
             var r = previewAsal.apply(this, arguments);
             // patch-resit-banyak bina jadual secara async, jadi tunggu ia siap dulu
             return Promise.resolve(r).then(function (v) {
+                pakaiNo();
                 try { simpanDariPreview(); } catch (e) { console.error('patch-resit-simpan:', e); }
                 return v;
             });
@@ -317,6 +346,7 @@
         aktif = { mod: null, id: null };
         sembunyiBanner();
         pergi('resit');
+        kunciNo = r.no || null;
         isiPreview(r);
         window.scrollTo(0, 0);
     }
@@ -357,6 +387,10 @@
         setVal('res-reject-a', rj.a); setVal('res-reject-b', rj.b); setVal('res-reject-c', rj.c);
         aktif = { mod: 'edit', id: r.id };
         tunjukBanner(r);
+        // kalau patch lain cuba isi nombor automatik kemudian, letak semula nombor asal resit ini
+        [500, 1500].forEach(function (ms) {
+            setTimeout(function () { if (aktif.mod === 'edit' && aktif.id === r.id) setVal('res-no', r.no); }, ms);
+        });
         window.scrollTo(0, 0);
     }
 
