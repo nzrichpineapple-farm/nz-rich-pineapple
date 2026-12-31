@@ -22,7 +22,7 @@ const urlsToCache = [
   './patch-sewa-kongsi.js?v=1'.
   './patch-sewa-bulanan.js?v=3'.
   './patch-ringkasan.js?v=3'.
-  './patch-resit-simpan.js?v=3'.
+  './patch-resit-simpan.js?v=4'.
   './logo.jpeg.JPG',
   'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js',
